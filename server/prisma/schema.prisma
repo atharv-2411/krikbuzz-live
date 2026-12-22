@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  FAN
+  ADMIN
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  INNINGS_BREAK
+  COMPLETED
+}
+
+enum ExtraType {
+  NONE
+  WIDE
+  NO_BALL
+  BYE
+  LEG_BYE
+  PENALTY
+}
+
+enum WicketType {
+  BOWLED
+  CAUGHT
+  LBW
+  RUN_OUT
+  STUMPED
+  HIT_WICKET
+  RETIRED_OUT
+  OBSTRUCTING_FIELD
+}
+
+/// Run-range buckets for per-over predictions.
+/// LOW: 0-5 runs | MEDIUM: 6-10 runs | HIGH: 11-15 runs | VERY_HIGH: 16+ runs
+enum PredictionBucket {
+  LOW
+  MEDIUM
+  HIGH
+  VERY_HIGH
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  role         UserRole      @default(FAN)
+  createdAt    DateTime      @default(now())
+
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+
+  @@index([role])
+}
+
+model Match {
+  id             String        @id @default(cuid())
+  title          String
+  status         MatchStatus   @default(UPCOMING)
+  currentInnings Int           @default(1)
+  createdAt      DateTime      @default(now())
+
+  balls          Ball[]
+  predictions    Prediction[]
+  chatMessages   ChatMessage[]
+
+  @@index([status])
+}
+
+model Ball {
+  id               String      @id @default(cuid())
+  matchId          String
+  /// Monotonically increasing sequence number per match (used for WS `since` replay).
+  seq              Int
+  innings          Int
+  /// 1-indexed over number (e.g., 1..20).
+  overNumber       Int
+  /// Delivery index within the over (1..6 for legal balls).
+  ballNumber       Int
+  batsman          String
+  bowler           String
+  /// Runs scored off the bat only. Team total for this ball = runs + extras.
+  runs             Int         @default(0)
+  /// Extra runs conceded on this ball (wide/no-ball/bye/leg-bye/penalty).
+  extras           Int         @default(0)
+  /// Categorizes extras so scoreboard totals and legality rules are exact.
+  extraType        ExtraType   @default(NONE)
+  /// Number of wickets that fell on this delivery (0 or 1 in standard play).
+  wickets          Int         @default(0)
+  /// Categorizes dismissal type (e.g., RUN_OUT is a team wicket, not a bowler wicket).
+  wicketType       WicketType?
+  /// Optional dismissed batter name (important for run-outs of the non-striker).
+  dismissedBatsman String?
+  /// False for WIDE and NO_BALL deliveries; used to compute overs and run rate.
+  isLegal          Boolean     @default(true)
+  /// Nullable so balls persist immediately and async AI commentary populates later.
+  commentary       String?
+  createdAt        DateTime    @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, seq])
+  @@index([matchId, innings, overNumber])
+  @@index([matchId, createdAt])
+}
+
+model Prediction {
+  id         String           @id @default(cuid())
+  userId     String
+  matchId    String
+  innings    Int
+  overNumber Int
+  bucket     PredictionBucket
+  /// Null while pending settlement; 0 for incorrect; > 0 for correct prediction.
+  points     Int?
+  createdAt  DateTime         @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, matchId, innings, overNumber])
+  @@index([matchId, innings, overNumber])
+  @@index([userId, matchId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  matchId   String
+  text      String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+  @@index([userId])
+}
