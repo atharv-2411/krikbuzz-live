@@ -14,7 +14,17 @@ export function createApp(options = {}) {
   app.use(helmet());
   app.use(
     cors({
-      origin: clientOrigin,
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (
+          origin === clientOrigin ||
+          /\.vercel\.app$/.test(origin) ||
+          origin === 'http://localhost:5173'
+        ) {
+          return callback(null, true);
+        }
+        callback(new Error('Not allowed by CORS'));
+      },
       credentials: true,
     })
   );
