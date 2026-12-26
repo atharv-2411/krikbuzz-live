@@ -55,4 +55,20 @@ export const api = {
       token,
       body: payload,
     }),
+  getChatHistory: (matchId = 'demo', token) =>
+    requestJson(`/matches/${matchId}/chat`, { token }),
+  sendChatMessage: (matchId = 'demo', text, token) =>
+    requestJson(`/matches/${matchId}/chat`, {
+      method: 'POST',
+      token,
+      body: { text },
+    }),
+  askMatch: (matchId = 'demo', question, token) =>
+    requestJson(`/matches/${matchId}/ask`, {
+      method: 'POST',
+      token,
+      body: { question },
+    }),
+  getBalls: (matchId = 'demo', since = 0) =>
+    requestJson(`/matches/${matchId}/balls?since=${since}`),
 };

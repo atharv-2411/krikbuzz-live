@@ -9,11 +9,13 @@ import {
 } from './config/env.js';
 import { ensureDemoMatch } from './services/matchService.js';
 import { handleBallPredictionLifecycle } from './services/predictionService.js';
+import { generateCommentary } from './services/commentaryService.js';
 import {
   startDemoSimulator,
   stopDemoSimulator,
 } from './simulator/matchSimulator.js';
 import { attachWebSocketServer } from './websocket/wsServer.js';
+import { createRateLimiter } from './services/rateLimiter.js';
 
 const PORT = Number(process.env.PORT) || 4000;
 
@@ -29,9 +31,16 @@ async function startServer() {
   await connectDatabase();
   const demoMatch = await ensureDemoMatch(prisma, { matchId: demoMatchId });
 
-  const app = createApp({ db: prisma });
-  const server = http.createServer(app);
+  const checkRateLimit = await createRateLimiter();
+
+  // Create the HTTP server with a placeholder app first so wsHub can be
+  // constructed before createApp runs. Route handlers are registered lazily
+  // (no WS calls at construction time), so passing wsHub into createApp is safe.
+  const server = http.createServer();
   const wsHub = attachWebSocketServer(server, { db: prisma });
+
+  const app = createApp({ db: prisma, checkRateLimit, wsHub });
+  server.on('request', app);
 
   server.listen(PORT, () => {
     console.log(`Krikbuzz Live server listening on http://localhost:${PORT}`);
@@ -43,6 +52,8 @@ async function startServer() {
       // Runs strictly after PostgreSQL transaction commits.
       onBallPersisted: async ({ ball, match }) => {
         wsHub.broadcastBall(ball);
+        // Fire commentary generation detached — never awaited, never blocks the simulator.
+        generateCommentary(ball, prisma).catch(() => {});
         try {
           await handleBallPredictionLifecycle(
             { ball, match },

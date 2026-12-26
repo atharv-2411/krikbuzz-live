@@ -68,6 +68,24 @@ export const sinceQuerySchema = z
     return parsed;
   });
 
+export const chatMessageSchema = z
+  .object({
+    text: z
+      .string({ required_error: 'text is required' })
+      .min(1, 'Message cannot be empty')
+      .max(500, 'Message must be at most 500 characters'),
+  })
+  .strip();
+
+export const askQuestionSchema = z
+  .object({
+    question: z
+      .string({ required_error: 'question is required' })
+      .min(1, 'Question cannot be empty')
+      .max(300, 'Question must be at most 300 characters'),
+  })
+  .strip();
+
 export const predictionSchema = z
   .object({
     innings: z

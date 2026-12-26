@@ -35,7 +35,7 @@ export function createApp(options = {}) {
   });
 
   app.use('/api/auth', createAuthRouter(db));
-  app.use('/api/matches', createMatchRouter(db));
+  app.use('/api/matches', createMatchRouter(db, options.checkRateLimit, options.wsHub));
 
   if (typeof options.configureRoutes === 'function') {
     options.configureRoutes(app, { db });

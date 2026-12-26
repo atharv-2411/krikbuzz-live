@@ -5,6 +5,13 @@ const DEFAULT_DEMO_MATCH_ID = 'demo';
 const DEFAULT_SIMULATOR_INTERVAL_MS = 2500;
 const MIN_SIMULATOR_INTERVAL_MS = 100;
 const MAX_SIMULATOR_INTERVAL_MS = 3000;
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_CHAT_RATE_LIMIT_MAX = 5;
+const DEFAULT_CHAT_RATE_LIMIT_WINDOW_MS = 10000;
+const MIN_CHAT_RATE_LIMIT_MAX = 1;
+const MAX_CHAT_RATE_LIMIT_MAX = 100;
+const MIN_CHAT_RATE_LIMIT_WINDOW_MS = 1000;
+const MAX_CHAT_RATE_LIMIT_WINDOW_MS = 60000;
 
 export function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
@@ -51,6 +58,56 @@ export function getSimulatorIntervalMs() {
   ) {
     throw new Error(
       `SIMULATOR_INTERVAL_MS must be an integer between ${MIN_SIMULATOR_INTERVAL_MS} and ${MAX_SIMULATOR_INTERVAL_MS}`
+    );
+  }
+  return parsed;
+}
+
+/**
+ * Returns the Gemini API key, or null when not configured.
+ * Never throws — callers must treat null as "moderation disabled".
+ */
+export function getGeminiApiKey() {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key || !key.trim()) return null;
+  return key.trim();
+}
+
+export function getGeminiModel() {
+  const model = process.env.GEMINI_MODEL;
+  if (!model || !model.trim()) return DEFAULT_GEMINI_MODEL;
+  return model.trim();
+}
+
+export function getChatRateLimitMax() {
+  const raw = process.env.CHAT_RATE_LIMIT_MAX;
+  if (!raw) return DEFAULT_CHAT_RATE_LIMIT_MAX;
+
+  const parsed = Number.parseInt(raw, 10);
+  if (
+    !Number.isInteger(parsed) ||
+    parsed < MIN_CHAT_RATE_LIMIT_MAX ||
+    parsed > MAX_CHAT_RATE_LIMIT_MAX
+  ) {
+    throw new Error(
+      `CHAT_RATE_LIMIT_MAX must be an integer between ${MIN_CHAT_RATE_LIMIT_MAX} and ${MAX_CHAT_RATE_LIMIT_MAX}`
+    );
+  }
+  return parsed;
+}
+
+export function getChatRateLimitWindowMs() {
+  const raw = process.env.CHAT_RATE_LIMIT_WINDOW_MS;
+  if (!raw) return DEFAULT_CHAT_RATE_LIMIT_WINDOW_MS;
+
+  const parsed = Number.parseInt(raw, 10);
+  if (
+    !Number.isInteger(parsed) ||
+    parsed < MIN_CHAT_RATE_LIMIT_WINDOW_MS ||
+    parsed > MAX_CHAT_RATE_LIMIT_WINDOW_MS
+  ) {
+    throw new Error(
+      `CHAT_RATE_LIMIT_WINDOW_MS must be an integer between ${MIN_CHAT_RATE_LIMIT_WINDOW_MS} and ${MAX_CHAT_RATE_LIMIT_WINDOW_MS}`
     );
   }
   return parsed;

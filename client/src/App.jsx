@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, buildWsUrl } from './api.js';
 import AuthModal from './components/AuthModal.jsx';
+import AskPanel from './components/AskPanel.jsx';
+import BallFeed from './components/BallFeed.jsx';
+import ChatPanel from './components/ChatPanel.jsx';
 import LeaderboardPanel from './components/LeaderboardPanel.jsx';
 import PredictionPanel from './components/PredictionPanel.jsx';
 
@@ -31,6 +34,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState('login');
+  const [incomingChatMessage, setIncomingChatMessage] = useState(null);
+  const [latestBallSeq, setLatestBallSeq] = useState(0);
   const lastSeqRef = useRef(0);
 
   const loadScoreboard = useCallback(async () => {
@@ -105,6 +110,7 @@ export default function App() {
         if (msg.type === 'ball' && typeof msg.seq === 'number') {
           if (msg.seq > lastSeqRef.current) {
             lastSeqRef.current = msg.seq;
+            setLatestBallSeq(msg.seq);
             scheduleScoreboardRefresh();
           }
           if (msg.ball) {
@@ -132,6 +138,8 @@ export default function App() {
         } else if (msg.type === 'leaderboard_updated' && Array.isArray(msg.leaderboard)) {
           setLeaderboard(msg.leaderboard);
           setLoadingLeaderboard(false);
+        } else if (msg.type === 'chat' && msg.message) {
+          setIncomingChatMessage(msg.message);
         }
       };
 
@@ -290,7 +298,7 @@ export default function App() {
 
         {/* ── Dashboard grid ── */}
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left: Prediction stacked */}
+          {/* Left: Prediction + Ball Feed + Ask + Chat stacked */}
           <div className="space-y-6 lg:col-span-8">
             <PredictionPanel
               matchId={MATCH_ID}
@@ -300,6 +308,14 @@ export default function App() {
               myPredictions={myPredictions}
               lockedOvers={lockedOvers}
               onPredictionCreated={handlePredictionCreated}
+            />
+            <BallFeed matchId={MATCH_ID} newBallSeq={latestBallSeq} />
+            <AskPanel matchId={MATCH_ID} token={token} />
+            <ChatPanel
+              matchId={MATCH_ID}
+              token={token}
+              user={user}
+              incomingMessage={incomingChatMessage}
             />
           </div>
 

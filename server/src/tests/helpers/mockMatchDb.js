@@ -17,9 +17,11 @@ export function createMockMatchDb() {
   const users = new Map();
   const predictions = new Map();
   const balls = [];
+  const chatMessages = [];
   let ballIdCounter = 1;
   let userIdCounter = 1;
   let predictionIdCounter = 1;
+  let chatMessageIdCounter = 1;
 
   const userOps = {
     async create({ data, select }) {
@@ -266,6 +268,17 @@ export function createMockMatchDb() {
       return out;
     },
 
+    async update({ where, data }) {
+      const idx = balls.findIndex((b) => b.id === where.id);
+      if (idx === -1) {
+        const err = new Error('Record not found');
+        err.code = 'P2025';
+        throw err;
+      }
+      balls[idx] = { ...balls[idx], ...data };
+      return { ...balls[idx] };
+    },
+
     async create({ data }) {
       const duplicate = balls.some(
         (b) => b.matchId === data.matchId && b.seq === data.seq
@@ -300,6 +313,39 @@ export function createMockMatchDb() {
     },
   };
 
+  const chatMessageOps = {
+    async create({ data }) {
+      const record = {
+        id: `msg-${chatMessageIdCounter++}`,
+        userId: data.userId,
+        matchId: data.matchId,
+        text: data.text,
+        createdAt: data.createdAt ?? new Date(),
+      };
+      chatMessages.push(record);
+      return { ...record };
+    },
+
+    async findMany({ where = {}, orderBy, take } = {}) {
+      let result = chatMessages.filter((m) => {
+        if (where.matchId !== undefined && m.matchId !== where.matchId) return false;
+        return true;
+      });
+
+      if (orderBy?.createdAt === 'desc') {
+        result = [...result].sort((a, b) => b.createdAt - a.createdAt);
+      } else if (orderBy?.createdAt === 'asc') {
+        result = [...result].sort((a, b) => a.createdAt - b.createdAt);
+      }
+
+      if (typeof take === 'number') {
+        result = result.slice(0, take);
+      }
+
+      return result.map((m) => ({ ...m }));
+    },
+  };
+
   let txQueue = Promise.resolve();
 
   const db = {
@@ -307,10 +353,12 @@ export function createMockMatchDb() {
     _users: users,
     _predictions: predictions,
     _balls: balls,
+    _chatMessages: chatMessages,
     user: userOps,
     match: matchOps,
     ball: ballOps,
     prediction: predictionOps,
+    chatMessage: chatMessageOps,
     async $transaction(fn) {
       // Serialize transactions just like PostgreSQL row locking on Match.
       const run = txQueue.then(() =>
@@ -319,6 +367,7 @@ export function createMockMatchDb() {
           match: matchOps,
           ball: ballOps,
           prediction: predictionOps,
+          chatMessage: chatMessageOps,
         })
       );
       txQueue = run.catch(() => {});
