@@ -14,29 +14,29 @@ flowchart LR
     User["User / Browser"]
 
     subgraph Vercel["Vercel (Frontend Hosting)"]
-        Client["React 19 + Vite 6 + Tailwind v4 SPA<br/>(App.jsx, api.js, Panels)"]
+        Client["React 19 + Vite 6 + Tailwind v4 SPA"]
     end
 
     subgraph RenderApp["Render (Backend Web Service)"]
-        Express["Express 4 REST API<br/>(app.js, routes, controllers)"]
-        Auth["JWT + bcrypt Auth<br/>(authService.js, auth.js)"]
-        WS["Native WebSocket Server (/ws)<br/>(wsServer.js)"]
-        Sim["Always-Live Match Simulator<br/>(matchSimulator.js)"]
-        RateLimit["Chat Rate Limiter<br/>(rateLimiter.js)"]
-        AIServices["AI Services<br/>(askService, commentaryService, moderationService)"]
-        Prisma["Prisma 6 ORM<br/>(db.js)"]
+        Express["Express 4 REST API"]
+        Auth["JWT + bcrypt Auth"]
+        WS["Native WebSocket Server (/ws)"]
+        Sim["Always-Live Match Simulator"]
+        RateLimit["Chat Rate Limiter"]
+        AIServices["AI Services (Ask, Commentary, Moderation)"]
+        Prisma["Prisma 6 ORM"]
     end
 
     subgraph RenderDB["Render Managed Storage"]
-        PG[("PostgreSQL Database<br/>(User, Match, Ball, Prediction, ChatMessage)")]
+        PG[("PostgreSQL Database")]
     end
 
-    Upstash[("Upstash Redis (Optional)<br/>REST Rate-Limit Store")]
-    Gemini["Google Gemini API<br/>(@google/genai)"]
+    Upstash[("Upstash Redis (Optional)")]
+    Gemini["Google Gemini API"]
 
     User -->|"HTTPS"| Client
-    Client -->|"REST JSON + Bearer JWT<br/>(/api/auth, /api/matches, /predictions, /chat, /ask)"| Express
-    Client <-->|"WSS (/ws?matchId=demo&since=seq)<br/>Ball replay, live balls, chat, predictions"| WS
+    Client -->|"REST JSON + Bearer JWT"| Express
+    Client <-->|"WSS (/ws?matchId=demo&since=seq)"| WS
 
     Express --> Auth
     Express --> RateLimit
@@ -45,13 +45,13 @@ flowchart LR
 
     Auth --> Prisma
     Sim -->|"1. Persist sequenced Ball"| Prisma
-    Sim -->|"2. Post-commit broadcastBall()"| WS
-    Sim -->|"3. Detached generateCommentary()"| AIServices
-    Sim -->|"4. Settle overs & broadcast"| WS
+    Sim -->|"2. Post-commit broadcastBall"| WS
+    Sim -->|"3. Detached commentary"| AIServices
+    Sim -->|"4. Settle overs and broadcast"| WS
 
     RateLimit -.->|"If configured"| Upstash
-    AIServices -->|"HTTPS (@google/genai)<br/>Ask, Commentary, Moderation"| Gemini
-    WS -->|"Paginated seq > since replay"| Prisma
+    AIServices -->|"HTTPS (@google/genai)"| Gemini
+    WS -->|"Paginated seq replay"| Prisma
     Prisma <-->|"SQL / Transactions"| PG
 ```
 
@@ -197,23 +197,23 @@ erDiagram
 sequenceDiagram
     participant Sim as MatchSimulator
     participant DB as PostgreSQL (Prisma)
-    participant WS as wsServer (/ws)
+    participant WS as WebSocket Hub (/ws)
     participant Gemini as Google Gemini API
     participant Client as React Frontend
 
-    Sim->>DB: appendBall() in $transaction (FOR UPDATE on Match)
+    Sim->>DB: appendBall() in transaction (FOR UPDATE on Match)
     DB-->>Sim: Committed Ball (seq = N)
-    Sim->>WS: wsHub.broadcastBall(ball)
-    WS-->>Client: {"type":"ball","seq":N,"ball":{...}}
-    Sim-)Gemini: generateCommentary(ball) [detached, non-blocking]
-    Sim->>DB: handleBallPredictionLifecycle() [lock / settle if over complete]
+    Sim->>WS: broadcastBall(ball)
+    WS-->>Client: Ball event (seq = N)
+    Sim-->>Gemini: generateCommentary(ball) detached async
+    Sim->>DB: handleBallPredictionLifecycle()
     opt Over started or settled
         WS-->>Client: prediction_locked / prediction_settled / leaderboard_updated
     end
     Client->>DB: GET /api/matches/demo/scoreboard (150ms debounced)
     Gemini-->>Sim: Short commentary sentence (or null on failure)
-    Sim->>DB: db.ball.update({ commentary })
-    Client->>DB: GET /api/matches/demo/balls?since=... (after 4000ms)
+    Sim->>DB: Update Ball.commentary
+    Client->>DB: GET /api/matches/demo/balls (after 4000ms)
     DB-->>Client: Updated Ball rows with commentary
 ```
 
@@ -258,47 +258,14 @@ Base paths: `/api/health`, `/api/auth/*`, `/api/matches/*`
 
 ### WebSocket Endpoint
 - **URL:** `ws://localhost:4000/ws?matchId=<id>&since=<seq>` (or `wss://...` in production)
-- **Ball event format:**
-  ```json
-  {
-    "type": "ball",
-    "seq": 1,
-    "ball": {
-      "id": "...",
-      "matchId": "demo",
-      "seq": 1,
-      "innings": 1,
-      "overNumber": 1,
-      "ballNumber": 1,
-      "batsman": "A. Sharma",
-      "bowler": "M. Starc",
-      "runs": 4,
-      "extras": 0,
-      "extraType": "NONE",
-      "wickets": 0,
-      "wicketType": null,
-      "dismissedBatsman": null,
-      "isLegal": true,
-      "commentary": null,
-      "createdAt": "..."
-    }
-  }
-  ```
-- **Chat event format** (emitted to `live` subscribers after DB insert):
-  ```json
-  {
-    "type": "chat",
-    "message": {
-      "id": "...",
-      "matchId": "demo",
-      "userId": "...",
-      "text": "...",
-      "createdAt": "..."
-    }
-  }
-  ```
-- **Prediction events:** `prediction_locked`, `prediction_settled`, `leaderboard_updated`.
-- **Error event:** `{ "type": "error", "error": "Invalid JSON message" | "Unsupported message type" }`.
+- **Connection parameters:** `matchId` (validated alphanumeric/underscore/hyphen, max 64 chars) and `since` (non-negative integer, defaults to `0`). Invalid parameters close with `1008`; unknown matches close with `4404`.
+- **Event types:**
+  - `ball`: `{ type, seq, ball }` — includes `id`, `matchId`, `seq`, `innings`, `overNumber`, `ballNumber`, `batsman`, `bowler`, `runs`, `extras`, `extraType`, `wickets`, `wicketType`, `dismissedBatsman`, `isLegal`, `commentary`, `createdAt`.
+  - `chat`: `{ type, message }` — emitted to `live` subscribers after DB persistence; `message` contains `id`, `matchId`, `userId`, `text`, `createdAt`.
+  - `prediction_locked`: emitted when the first delivery of an over is persisted.
+  - `prediction_settled`: emitted after over settlement commits.
+  - `leaderboard_updated`: emitted with updated ranked `leaderboard` array after settlement commits.
+  - `error`: `{ type: "error", error }` for invalid JSON or unsupported client messages.
 
 ---
 

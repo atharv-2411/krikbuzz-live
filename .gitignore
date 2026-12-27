@@ -38,3 +38,6 @@ pnpm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local development tracking
+PROJECT_STATUS.md
