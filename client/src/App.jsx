@@ -10,11 +10,18 @@ import PredictionPanel from './components/PredictionPanel.jsx';
 const MATCH_ID = 'demo';
 const TOKEN_STORAGE_KEY = 'krikbuzz_auth_token';
 
+const TABS = [
+  { id: 'feed', label: 'Live Commentary' },
+  { id: 'predict', label: 'Predictions' },
+  { id: 'chat', label: 'Fan Chat' },
+  { id: 'ask', label: 'Ask AI' },
+];
+
 function StatPill({ label, value, accent }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-2.5 text-center">
+    <div className="rounded-xl border border-white/10 bg-black/25 px-3.5 py-2 text-center">
       <div className="text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
-      <div className={`mt-0.5 text-base font-bold tabular-nums ${accent ? 'text-emerald-400' : 'text-white'}`}>
+      <div className={`mt-0.5 text-sm font-bold tabular-nums sm:text-base ${accent ? 'text-emerald-400' : 'text-white'}`}>
         {value}
       </div>
     </div>
@@ -34,9 +41,19 @@ export default function App() {
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState('login');
+  const [activeTab, setActiveTab] = useState('feed');
+  const [unreadChat, setUnreadChat] = useState(false);
   const [incomingChatMessage, setIncomingChatMessage] = useState(null);
   const [latestBallSeq, setLatestBallSeq] = useState(0);
   const lastSeqRef = useRef(0);
+  const activeTabRef = useRef('feed');
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+    if (activeTab === 'chat') {
+      setUnreadChat(false);
+    }
+  }, [activeTab]);
 
   const loadScoreboard = useCallback(async () => {
     try {
@@ -140,6 +157,9 @@ export default function App() {
           setLoadingLeaderboard(false);
         } else if (msg.type === 'chat' && msg.message) {
           setIncomingChatMessage(msg.message);
+          if (activeTabRef.current !== 'chat') {
+            setUnreadChat(true);
+          }
         }
       };
 
@@ -257,39 +277,59 @@ export default function App() {
         )}
 
         {/* ── Hero Scorecard ── */}
-        <section className="mb-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/30 shadow-xl">
+        <section className="mb-6 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 via-[#111827] to-emerald-950/35 shadow-xl">
           <div className="p-5 sm:p-6">
             {scoreboard ? (
-              <>
-                {/* Teams + innings badge */}
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <h1 className="text-base font-bold text-white sm:text-lg">
-                    Krikbuzz XI <span className="text-slate-500">vs</span> Challengers XI
-                  </h1>
-                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-0.5 text-xs font-semibold text-emerald-300">
-                    Innings {scoreboard.currentInnings} · {scoreboard.status}
-                  </span>
-                </div>
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <div className="mb-3 flex flex-wrap items-center gap-2.5">
+                    <h1 className="text-base font-bold text-white sm:text-lg">
+                      Krikbuzz XI <span className="text-slate-500">vs</span> Challengers XI
+                    </h1>
+                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                      Innings {scoreboard.currentInnings} · {scoreboard.status}
+                    </span>
+                  </div>
 
-                {/* Big score */}
-                <div className="flex flex-wrap items-end gap-3">
-                  <span className="text-5xl font-extrabold tabular-nums leading-none text-white sm:text-6xl">
-                    {scoreboard.totalRuns}/{scoreboard.wickets}
-                  </span>
-                  <span className="mb-1 text-xl font-semibold tabular-nums text-slate-400">
-                    {scoreboard.overs} ov
-                  </span>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <span className="text-5xl font-extrabold tabular-nums leading-none text-white sm:text-6xl">
+                      {scoreboard.totalRuns}/{scoreboard.wickets}
+                    </span>
+                    <span className="mb-1 text-xl font-semibold tabular-nums text-slate-400">
+                      ({scoreboard.overs} ov)
+                    </span>
+                  </div>
+
+                  {scoreboard.lastBall && (
+                    <p className="mt-3 text-xs text-slate-300">
+                      <span className="font-semibold text-slate-400">Last ball:</span>{' '}
+                      Over {scoreboard.lastBall.overNumber}.{scoreboard.lastBall.ballNumber} ·{' '}
+                      <span className="font-medium text-white">{scoreboard.lastBall.batsman}</span>{' '}
+                      vs {scoreboard.lastBall.bowler} —{' '}
+                      <span className="font-semibold text-emerald-300">
+                        {scoreboard.lastBall.wickets > 0
+                          ? `WICKET (${scoreboard.lastBall.wicketType})`
+                          : scoreboard.lastBall.extras > 0
+                          ? `${scoreboard.lastBall.extraType} (+${scoreboard.lastBall.extras + scoreboard.lastBall.runs})`
+                          : `${scoreboard.lastBall.runs} run${scoreboard.lastBall.runs === 1 ? '' : 's'}`}
+                      </span>
+                    </p>
+                  )}
                 </div>
 
                 {/* Stat pills */}
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2.5 lg:justify-end">
                   <StatPill label="Run Rate" value={scoreboard.runRate} />
                   <StatPill label="Extras" value={scoreboard.extras} />
                   {scoreboard.target !== null && (
-                    <StatPill label="Target" value={scoreboard.target} accent />
+                    <>
+                      <StatPill label="Target" value={scoreboard.target} accent />
+                      <StatPill label="Need" value={`${scoreboard.requiredRuns} runs`} />
+                      <StatPill label="Req. RR" value={scoreboard.requiredRunRate} />
+                    </>
                   )}
                 </div>
-              </>
+              </div>
             ) : (
               <p className="text-sm text-slate-400">Loading live scoreboard…</p>
             )}
@@ -298,30 +338,72 @@ export default function App() {
 
         {/* ── Dashboard grid ── */}
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left: Prediction + Ball Feed + Ask + Chat stacked */}
-          <div className="space-y-6 lg:col-span-8">
-            <PredictionPanel
-              matchId={MATCH_ID}
-              scoreboard={scoreboard}
-              user={user}
-              token={token}
-              myPredictions={myPredictions}
-              lockedOvers={lockedOvers}
-              onPredictionCreated={handlePredictionCreated}
-            />
-            <BallFeed matchId={MATCH_ID} newBallSeq={latestBallSeq} />
-            <AskPanel matchId={MATCH_ID} token={token} />
-            <ChatPanel
-              matchId={MATCH_ID}
-              token={token}
-              user={user}
-              incomingMessage={incomingChatMessage}
-            />
+          {/* Left: Standard tabbed match centre (keeps all panels mounted so no state is lost) */}
+          <div className="lg:col-span-8">
+            <div
+              role="tablist"
+              aria-label="Match Centre Sections"
+              className="mb-4 flex gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-[#111827] p-1.5"
+            >
+              {TABS.map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`relative flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition sm:flex-1 sm:justify-center sm:text-sm ${
+                      isActive
+                        ? 'bg-emerald-500 text-slate-950 shadow'
+                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.id === 'chat' && unreadChat && !isActive && (
+                      <span
+                        aria-label="New chat messages"
+                        className="h-2 w-2 rounded-full bg-emerald-400"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className={activeTab === 'feed' ? 'block' : 'hidden'}>
+              <BallFeed matchId={MATCH_ID} newBallSeq={latestBallSeq} />
+            </div>
+            <div className={activeTab === 'predict' ? 'block' : 'hidden'}>
+              <PredictionPanel
+                matchId={MATCH_ID}
+                scoreboard={scoreboard}
+                user={user}
+                token={token}
+                myPredictions={myPredictions}
+                lockedOvers={lockedOvers}
+                onPredictionCreated={handlePredictionCreated}
+              />
+            </div>
+            <div className={activeTab === 'chat' ? 'block' : 'hidden'}>
+              <ChatPanel
+                matchId={MATCH_ID}
+                token={token}
+                user={user}
+                incomingMessage={incomingChatMessage}
+              />
+            </div>
+            <div className={activeTab === 'ask' ? 'block' : 'hidden'}>
+              <AskPanel matchId={MATCH_ID} token={token} />
+            </div>
           </div>
 
           {/* Right: Sticky leaderboard */}
           <div className="lg:col-span-4">
-            <LeaderboardPanel leaderboard={leaderboard} loading={loadingLeaderboard} />
+            <div className="lg:sticky lg:top-20">
+              <LeaderboardPanel leaderboard={leaderboard} loading={loadingLeaderboard} />
+            </div>
           </div>
         </div>
       </main>
